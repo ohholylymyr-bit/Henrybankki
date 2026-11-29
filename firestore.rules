@@ -1,49 +1,56 @@
 rules_version = '2';
 service cloud.firestore {
-  match /databases/{database}/documents {
-    function signedInAs(uid) { return request.auth != null && request.auth.uid == uid; }
-
-    // Publicly readable username availability only; username ownership cannot be changed.
-    match /usernames/{username} {
-      allow get: if true;
-      allow list: if false;
-      allow create: if request.auth != null
-        && !exists(/databases/$(database)/documents/usernames/$(username))
-        && request.resource.data.keys().hasOnly(['uid','username'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.username == username;
-      allow update, delete: if false;
-    }
-
-    match /users/{uid} {
-      allow get: if signedInAs(uid);
-      allow list: if false;
-      allow create: if signedInAs(uid)
-        && request.resource.data.keys().hasOnly(['uid','username','role'])
-        && request.resource.data.uid == uid
-        && request.resource.data.role == 'customer'
-        && request.resource.data.username is string
-        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
-      allow update, delete: if false;
-    }
-
-    match /accounts/{uid} {
-      allow get: if signedInAs(uid);
-      allow list: if false;
-      allow create: if signedInAs(uid)
-        && request.resource.data.keys().hasOnly(['uid','accountName','currency','balanceCents'])
-        && request.resource.data.uid == uid
-        && request.resource.data.accountName == 'Käyttötili'
-        && request.resource.data.currency == 'EUR'
-        && request.resource.data.balanceCents == 100000
-        && getAfter(/databases/$(database)/documents/users/$(uid)).data.uid == uid;
-      // No client-side balance changes. Money-like operations need separately validated server logic.
-      allow update, delete: if false;
-    }
-
-    // Deny all other collections until explicit rules are added.
-    match /{document=**} {
-      allow read, write: if false;
-    }
+ match /databases/{database}/documents {
+  function signed(uid){return request.auth != null && request.auth.uid == uid;}
+  function admin(){return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';}
+  function validTransfer(id,uid){
+   let t=getAfter(/databases/$(database)/documents/transfers/$(id)).data;
+   return t.amountCents is int && t.amountCents > 0 && t.amountCents <= 10000000 &&
+    ((t.fromUid == uid && t.toUid != uid) || (t.toUid == uid && t.fromUid != uid));
   }
+  match /usernames/{username}{
+   allow get: if true; allow list: if false;
+   allow create: if request.auth != null && request.resource.data.keys().hasOnly(['uid','username']) &&
+    request.resource.data.uid == request.auth.uid && request.resource.data.username == username &&
+    !exists(/databases/$(database)/documents/usernames/$(username));
+   allow update,delete: if false;
+  }
+  match /users/{uid}{
+   allow get: if signed(uid) || admin(); allow list: if admin();
+   allow create: if signed(uid) && request.resource.data.keys().hasOnly(['uid','username','role','createdAt']) &&
+    request.resource.data.uid == uid && request.resource.data.role == 'customer' &&
+    request.resource.data.username is string &&
+    getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == uid;
+   allow update,delete: if false;
+   match /{subcollection}/{item}{
+    allow read,write: if signed(uid);
+   }
+  }
+  match /accounts/{uid}{
+   allow get: if signed(uid) || admin(); allow list: if admin();
+   allow create: if signed(uid) && request.resource.data.keys().hasOnly(['uid','accountName','currency','balanceCents','createdAt']) &&
+    request.resource.data.uid == uid && request.resource.data.accountName == 'Käyttötili' &&
+    request.resource.data.currency == 'EUR' && request.resource.data.balanceCents == 100000 &&
+    getAfter(/databases/$(database)/documents/users/$(uid)).data.uid == uid;
+   allow update: if admin() || (signed(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balanceCents','lastTransferId']) &&
+    request.resource.data.lastTransferId is string && validTransfer(request.resource.data.lastTransferId,uid) &&
+    ((getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.fromUid == uid &&
+      request.resource.data.balanceCents == resource.data.balanceCents - getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.amountCents) ||
+     (getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.toUid == uid &&
+      request.resource.data.balanceCents == resource.data.balanceCents + getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.amountCents)));
+   allow delete: if false;
+  }
+  match /transfers/{id}{
+   allow read: if request.auth != null && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid) || admin();
+   allow create: if request.auth != null && request.resource.data.keys().hasOnly(['fromUid','toUid','fromUsername','toUsername','amountCents','note','createdAt']) &&
+    request.resource.data.fromUid == request.auth.uid && request.resource.data.toUid is string &&
+    request.resource.data.toUid != request.auth.uid && request.resource.data.amountCents is int &&
+    request.resource.data.amountCents > 0 && request.resource.data.amountCents <= 10000000 &&
+    exists(/databases/$(database)/documents/accounts/$(request.resource.data.toUid)) &&
+    getAfter(/databases/$(database)/documents/accounts/$(request.resource.data.fromUid)).data.lastTransferId == id &&
+    getAfter(/databases/$(database)/documents/accounts/$(request.resource.data.toUid)).data.lastTransferId == id;
+   allow update,delete: if false;
+  }
+  match /{document=**}{allow read,write:if false;}
+ }
 }
