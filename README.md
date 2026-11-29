@@ -19,6 +19,8 @@
 7. Cloudflare Pages Functions löydetään automaattisesti `functions/`-hakemistosta.
 
 ## Ominaisuudet tässä versiossa
+- Uudistettu responsiivinen käyttöliittymä: viimeistelty kirjautumisnäkymä, sivupalkki, saldokortti, kuukausittaiset siirtokoosteet ja mobiilinavigaatio.
+- Tapahtumahistorian haku sekä CSV-vienti.
 - Käyttäjätunnus/PIN rekisteröinti ja kirjautuminen.
 - 1 000,00 € fiktiivinen aloitussaldo.
 - Käyttäjien väliset simuloidut tilisiirrot (atominen Firestore-transaktio ja sääntöjen saldo-/vastapuolitarkistukset).
@@ -30,7 +32,7 @@
 - Älä käytä oikean pankin PIN-koodia. 6–10 numeron PIN on leikkipalvelun tunniste, ei vahva salasana.
 - Käyttäjätunnus muunnetaan muotoon `tunnus@henrybankki.invalid` vain Firebase Authenticationin sisäiseksi kirjautumistunnisteeksi.
 - Rekisteröityminen antaa kiinteän 1 000,00 € alkusaldon. Käyttäjä ei voi muuttaa omaa saldoaan mielivaltaisesti.
-- Tilisiirrot tallennetaan atomisesti ja Firestore Rules tarkistaa molempien tilien saldomuutoksen suhteessa siirtoon.
+- Tilisiirrot tallennetaan atomisena Firestore-eräkirjoituksena. Säännöt tarkistavat lähettäjän vähennyksen ja vastaanottajan lisäyksen ilman, että vastaanottajan saldoa tarvitsee lukea selaimeen.
 - Muiden toimintojen tiedot ovat henkilökohtaisia harjoitusmerkintöjä. Laskun maksamista, korttimaksuja, lainan nostoa tai oikeaa arvopaperikauppaa ei tapahdu.
 - Tämä ei ole pankki, maksupalvelu, säilytyspalvelu eikä sijoituspalvelu.
 
