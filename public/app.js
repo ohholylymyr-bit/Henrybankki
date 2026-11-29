@@ -94,7 +94,7 @@ $("#authForm")?.addEventListener("submit",async e=>{
  e.preventDefault();
  const username=$("#username").value.trim().toLowerCase(),pin=$("#pin").value.trim(),mode=e.currentTarget.dataset.mode||"login";
  if(!/^[a-z0-9_]{3,24}$/.test(username))return setMsg("#authMessage","Käyttäjätunnus: 3–24 merkkiä, a–z, numerot ja alaviiva.");
- if(!/^\\d{6,10}$/.test(pin))return setMsg("#authMessage","PIN-koodissa pitää olla 6–10 numeroa.");
+ if(!/^\d{6,10}$/.test(pin))return setMsg("#authMessage","PIN-koodissa pitää olla 6–10 numeroa.");
  $("#authSubmit").disabled=true;
  try{
   if(mode==="register"){
