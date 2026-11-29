@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101a2b">
+  <title>HenryBankki — leikkipankki</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/config.js"></script>
+</head>
+<body>
+  <div class="notice"><strong>LEIKKIPANKKI</strong><span>Kaikki rahat, maksut ja sijoitukset ovat kuvitteellisia. Oikeaa rahaa ei käsitellä.</span></div>
+  <main class="shell">
+    <header class="topbar"><a class="brand" href="/"><span class="brandmark">H</span><span>henry<span class="muted">bankki</span><small>SIMULAATIOPANKKI</small></span></a><span class="status"><i></i> Järjestelmä toimii</span></header>
+    <section id="authView" class="auth-layout">
+      <div class="hero"><p class="eyebrow">OMA TALOUS · OMA TAPA</p><h1>Raha-asioiden<br><em>harjoitteluun.</em></h1><p>Harjoittele tilien, maksujen, säästämisen ja sijoittamisen käyttöä turvallisessa simulaatiossa.</p><div class="hero-foot">Yksityinen leikkipankki · Ei oikeita rahansiirtoja</div></div>
+      <div class="auth-card">
+        <div class="tabs"><button class="tab active" data-tab="login">Kirjaudu</button><button class="tab" data-tab="register">Luo tunnus</button></div>
+        <form id="authForm">
+          <h2 id="authTitle">Tervetuloa takaisin</h2><p id="authDesc" class="muted">Kirjaudu käyttäjätunnuksellasi.</p>
+          <label>Käyttäjätunnus<input id="username" autocomplete="username" minlength="3" maxlength="24" placeholder="esim. henry123" required></label>
+          <label>PIN-koodi<input id="pin" inputmode="numeric" autocomplete="current-password" type="password" minlength="6" maxlength="10" pattern="[0-9]{6,10}" placeholder="6–10 numeroa" required></label>
+          <button class="primary" id="authSubmit" type="submit">Kirjaudu sisään <span>→</span></button>
+          <p id="authMessage" class="message" aria-live="polite"></p>
+          <p class="tiny">Älä käytä oikean pankkisi PIN-koodia. Tämä on vain leikkipalvelu.</p>
+        </form>
+      </div>
+    </section>
+    <section id="appView" hidden>
+      <div class="welcome"><div><p class="eyebrow">HENRYBANKKI / YLEISKATSAUS</p><h1>Hei, <span id="displayName">asiakas</span>.</h1><p class="muted">Tässä on kuvitteellinen taloustilanteesi.</p></div><button class="quiet" id="logoutBtn">Kirjaudu ulos ↗</button></div>
+      <div class="balance-card"><div><span class="balance-label">Käyttötilin saldo · LEIKKIRAHAA</span><div class="balance" id="balance">0,00 €</div><span class="balance-sub">Simuloitu saldo, ei nostettavissa</span></div><div class="balance-symbol">€</div></div>
+      <div class="section-head"><div><p class="eyebrow">PALVELUT</p><h2>Omat raha-asiat</h2></div></div>
+      <div class="feature-grid">
+        <article class="feature"><span class="feature-icon">↔</span><h3>Siirrot</h3><p>Harjoittele kuvitteellisia tilisiirtoja.</p><span class="soon">TULOSSA</span></article>
+        <article class="feature"><span class="feature-icon">▤</span><h3>Tilit ja tapahtumat</h3><p>Tarkastele simuloituja tilejä ja tapahtumia.</p><span class="soon">TULOSSA</span></article>
+        <article class="feature"><span class="feature-icon">◈</span><h3>Säästäminen</h3><p>Luo tavoitteita ja seuraa edistymistä.</p><span class="soon">TULOSSA</span></article>
+        <article class="feature"><span class="feature-icon">⌁</span><h3>Sijoitukset</h3><p>Tutki markkinatietoja ja tee harjoituskauppoja.</p><span class="soon">TULOSSA</span></article>
+      </div>
+      <footer class="app-footer">HenryBankki on fiktiivinen harjoittelupalvelu. Saldot ja sijoitukset eivät vastaa todellisia varoja.</footer>
+    </section>
+    <footer class="footer">HENRYBANKKI © <span id="year"></span> <span>RAKENNETTU HARJOITTELUUN</span></footer>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body></html>
