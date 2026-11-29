@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All profile, account, ledger and simulated investment writes go through Pages Functions.
+    // Browser clients must never write balances or ledger entries directly.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
