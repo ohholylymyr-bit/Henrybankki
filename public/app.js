@@ -12,9 +12,8 @@ const instruments={
  "IWDA.AS":{name:"iShares Core MSCI World",price:105.2,currency:"EUR"},
  "VUAA.L":{name:"Vanguard S&P 500",price:98.4,currency:"EUR"},
  "EIMI.L":{name:"iShares Core MSCI Emerging Markets IMI",price:31.8,currency:"EUR"},
- "XEON.DE":{name:"Xtrackers II EUR Overnight Rate Swap",price:想, currency:"EUR"}
+ "XEON.DE":{name:"Xtrackers II EUR Overnight Rate Swap",price:141.7, currency:"EUR"}
 };
-instruments["XEON.DE"].price=141.7;
 let currentView="overview";
 function authMode(mode){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===mode));$("#authTitle").textContent=mode==="login"?"Tervetuloa takaisin":"Luo oma tunnus";$("#authDesc").textContent=mode==="login"?"Kirjaudu käyttäjätunnuksellasi.":"Valitse käyttäjätunnus ja PIN.";$("#authSubmit").textContent=mode==="login"?"Kirjaudu sisään →":"Luo leikkipankkitili →";$("#authForm").dataset.mode=mode;setMsg("#authMessage","");}
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>authMode(b.dataset.tab)));
@@ -55,5 +54,4 @@ function loanCalc(){const amount=Number($("#loanAmount").value),rate=Number($("#
 ["#loanAmount","#loanRate","#loanYears"].forEach(s=>$(s).addEventListener("input",loanCalc));loanCalc();
 $("#loanForm").addEventListener("submit",async e=>{e.preventDefault();try{const amount=Number($("#loanAmount").value),rate=Number($("#loanRate").value),years=Number($("#loanYears").value),monthly=Number($("#loanMonthly").textContent.replace(/[^0-9,]/g,"").replace(",", "."));await addDoc(collection(db,`users/${currentUser.uid}/loans`),{amountCents:cents(amount),rate,years,monthlyCents:cents(monthly),status:"Harjoitushakemus",createdAt:serverTimestamp()});setMsg("#loanMessage","Harjoitushakemus tallennettu.",true);loadLoans();}catch(err){setMsg("#loanMessage",err.message);}});
 $("#investForm").addEventListener("submit",async e=>{e.preventDefault();try{const symbol=$("#instrument").value,side=$("#investSide").value,units=Number($("#investUnits").value),inst=instruments[symbol];if(!Number.isFinite(units)||units<=0)throw new Error("Tarkista osuuksien määrä.");await addDoc(collection(db,`users/${currentUser.uid}/orders`),{symbol,side,units,instrumentName:inst.name,referencePrice:inst.price,currency:inst.currency,status:"Simuloitu",createdAt:serverTimestamp()});setMsg("#investMessage","Simuloitu toimeksianto tallennettu. Käyttötilin saldoa ei muutettu.",true);loadInvest();}catch(err){setMsg("#investMessage",err.message);}});
-onAuthStateChanged(auth,async user=>{currentUser=user;$("#authView").hidden=!!user;$("#appView").hidden=!user;if(!user){profile=null;return;}try{await loadProfile();go("overview");}catch(e){console.error(e);}});
-try{if(!cfg?.firebase?.apiKey||cfg.firebase.apiKey.startsWith("PASTE_"))throw new Error("Config puuttuu");const app=initializeApp(cfg.firebase);auth=getAuth(app);db=getFirestore(app);}catch(e){$("#authMessage").textContent="Firebase-asetukset puuttuvat: täytä public/config.js.";}
+try{if(!cfg?.firebase?.apiKey||cfg.firebase.apiKey.startsWith("PASTE_"))throw new Error("Config puuttuu");const firebaseApp=initializeApp(cfg.firebase);auth=getAuth(firebaseApp);db=getFirestore(firebaseApp);onAuthStateChanged(auth,async user=>{currentUser=user;$("#authView").hidden=!!user;$("#appView").hidden=!user;if(!user){profile=null;return;}try{await loadProfile();go("overview");}catch(e){console.error(e);}});}catch(e){$("#authMessage").textContent="Firebase-asetukset puuttuvat: täytä public/config.js.";}
