@@ -1,17 +1,22 @@
-import {googleAccessToken,firestoreGet,field,jsonResponse} from "../_lib/firebase.js";
 export async function onRequestGet({request,env}) {
+  const token=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
+  if(!token || !env.FIREBASE_PROJECT_ID) return Response.json({error:"Unauthorized"},{status:401});
   try {
-    const idToken=(request.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");
-    if(!idToken || !env.FIREBASE_API_KEY) return jsonResponse({error:"Unauthorized"},401);
-    const check=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key="+encodeURIComponent(env.FIREBASE_API_KEY),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({idToken})});
-    const result=await check.json();
-    const uid=result.users?.[0]?.localId;
-    if(!check.ok || !uid) return jsonResponse({error:"Unauthorized"},401);
-    const token=await googleAccessToken(env);
-    const [user,account]=await Promise.all([firestoreGet(env,"users/"+uid,token),firestoreGet(env,"accounts/"+uid,token)]);
-    if(!user || !account) return jsonResponse({error:"Profile not found"},404);
-    return jsonResponse({username:field(user,"username"),balanceCents:Number(field(account,"balanceCents")||0),currency:"EUR"});
-  } catch(e) {
-    return jsonResponse({error:"Profile could not be loaded."},500);
+    // Firebase ID token is passed to Firestore itself. Firestore Security Rules
+    // authorize the read; no service account or Admin SDK is involved.
+    const decoded=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
+    const uid=decoded.user_id||decoded.sub;
+    if(!uid) return Response.json({error:"Unauthorized"},{status:401});
+    const base="https://firestore.googleapis.com/v1/projects/"+env.FIREBASE_PROJECT_ID+"/databases/(default)/documents/";
+    const headers={authorization:"Bearer "+token};
+    const [u,a]=await Promise.all([
+      fetch(base+"users/"+encodeURIComponent(uid),{headers}),
+      fetch(base+"accounts/"+encodeURIComponent(uid),{headers})
+    ]);
+    if(!u.ok||!a.ok)return Response.json({error:"Profile not found"},{status:u.status===401||a.status===401?401:404});
+    const [user,account]=await Promise.all([u.json(),a.json()]);
+    return Response.json({username:user.fields?.username?.stringValue,balanceCents:Number(account.fields?.balanceCents?.integerValue||0),currency:"EUR"},{headers:{"cache-control":"no-store"}});
+  } catch {
+    return Response.json({error:"Profile could not be loaded."},{status:500});
   }
 }
