@@ -3,6 +3,7 @@ import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,onAuth
 import {getFirestore,doc,getDoc,setDoc,collection,addDoc,getDocs,query,where,orderBy,limit,runTransaction,writeBatch,serverTimestamp,updateDoc,increment} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const cfg=window.HENRYBANKKI_CONFIG;let auth,db,currentUser,profile,account,registrationInProgress=false;
+const esc=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const $=s=>document.querySelector(s), money=c=>new Intl.NumberFormat("fi-FI",{style:"currency",currency:"EUR"}).format((Number(c)||0)/100), cents=v=>Math.round(Number(v)*100);
 const fmtDate=v=>{const d=v?.toDate?v.toDate():new Date(v||Date.now());return d.toLocaleDateString("fi-FI");};
 const setMsg=(id,t,ok=false)=>{const e=$(id);if(e){e.textContent=t;e.style.color=ok?"#a8e5c1":"#ffb6a8";}};
