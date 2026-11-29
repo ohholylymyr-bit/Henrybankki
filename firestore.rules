@@ -59,6 +59,7 @@ service cloud.firestore {
   match /transfers/{id}{
    allow read: if request.auth != null && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid) || admin();
    allow create: if request.auth != null && request.resource.data.keys().hasOnly(['fromUid','toUid','fromUsername','toUsername','amountCents','note','createdAt','posSessionId']) &&
+    (!('posSessionId' in request.resource.data) || (id == request.resource.data.posSessionId && !exists(/databases/$(database)/documents/transfers/$(id)))) &&
     request.resource.data.fromUid == request.auth.uid && request.resource.data.toUid is string &&
     request.resource.data.toUid != request.auth.uid && request.resource.data.amountCents is int &&
     request.resource.data.amountCents > 0 && request.resource.data.amountCents <= 10000000 &&
