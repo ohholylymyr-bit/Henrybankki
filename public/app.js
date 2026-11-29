@@ -41,11 +41,12 @@ async function loadProfile(){
  profile={uid:currentUser.uid,...userSnap.data()};
  account={uid:currentUser.uid,...accountSnap.data()};
  const name=profile.username||currentUser.email?.split("@")[0]||"Asiakas";
- const headerName=$("#headerName"),avatar=$("#avatar");
+ const headerName=$("#headerName"),avatar=$("#avatar"),displayName=$("#displayName");
  if(headerName)headerName.textContent=name;
+ if(displayName)displayName.textContent=name;
  if(avatar)avatar.textContent=name.slice(0,1).toUpperCase();
  document.querySelectorAll(".admin-nav").forEach(el=>{el.hidden=profile.role!=="admin";});
- const balance=$("#balanceAmount");
+ const balance=$("#balance");
  if(balance)balance.textContent=money(account.balanceCents);
  const accountName=$("#accountName");
  if(accountName)accountName.textContent=account.accountName||"Käyttötili";
