@@ -1,32 +1,38 @@
 # HenryBankki
 
-> **Fiktiivinen leikkipankki.** Kaikki saldot, tilit, maksut, kortit, lainat ja sijoitustapahtumat ovat simulaatiota. Oikeaa rahaa ei käsitellä.
+**Fiktiivinen leikkipankki.** Kaikki saldot, tilisiirrot, kortit, laskut, lainat ja sijoitukset ovat kuvitteellisia. Palvelulla ei käsitellä oikeaa rahaa.
 
-Cloudflare Pages + Pages Functions + Firebase Authentication + Cloud Firestore.
+## Arkkitehtuuri
+- Cloudflare Pages hostaa `public/`-kansion ja `functions/` sisältää Pages Functions -rajapinnat.
+- Firebase Authentication hoitaa käyttäjätunnus + PIN -kirjautumisen (Email/Password-providerin avulla).
+- Cloud Firestore tallentaa profiilit, leikkitilit ja sovelluksen harjoitustiedot.
+- Ei Firebase Hostingia, Firebase Cloud Functionsia, palvelutiliä tai palvelutilin salaisuutta.
+- Julkiset Firebase Web App -asetukset: `public/config.js`.
 
-## Toteutettu perusta
+## Käyttöönotto
+1. Firebase Consolessa luo projekti ja Web App.
+2. Authentication → Sign-in method → ota Email/Password käyttöön.
+3. Luo Firestore Database.
+4. Täytä `public/config.js` Firebase Web Appin julkisilla asetuksilla. Älä koskaan lisää siihen yksityisiä avaimia.
+5. Julkaise `firestore.rules` Firestoreen.
+6. Cloudflare Pages → Create project → Connect to Git → valitse tämä repository. Build command tyhjäksi, output directory `public`.
+7. Cloudflare Pages Functions löydetään automaattisesti `functions/`-hakemistosta.
 
-- Käyttäjätunnus + PIN -kirjautuminen Firebase Authenticationin sähköposti/salasana-tunnistuksen avulla. Käyttäjälle ei näytetä eikä tarvita sähköpostiosoitetta: tunnus muunnetaan sisäiseksi `@henrybankki.invalid`-aliasosoitteeksi.
-- Rekisteröinti luo Firestoreen käyttäjän, yksilöllisen käyttäjätunnuksen ja kuvitteellisen käyttötilin (1 000,00 €).
-- Käyttäjä voi lukea vain oman profiilinsa ja oman tilinsä.
-- Asiakas ei voi muuttaa saldoa eikä kirjoittaa muihin käyttäjiin.
-- Firebase Web API -asetukset ovat `public/config.js`-tiedostossa. Firebase Web API -avain on julkinen projektitunniste, ei palvelutilin salaisuus.
-- Cloudflare Pages Functions -toiminto lukee käyttäjän tietoja käyttäjän omalla Firebase ID-tokenilla; Firestore Security Rules valvoo käyttöoikeudet.
-- **Palvelutiliä, Firebase Admin SDK:ta tai yksityisiä avaimia ei tarvita.**
+## Ominaisuudet tässä versiossa
+- Käyttäjätunnus/PIN rekisteröinti ja kirjautuminen.
+- 1 000,00 € fiktiivinen aloitussaldo.
+- Käyttäjien väliset simuloidut tilisiirrot (atominen Firestore-transaktio ja sääntöjen saldo-/vastapuolitarkistukset).
+- Tapahtumahistoria, säästötavoitteet, laskujen luonnit, leikkikortit, lainalaskuri ja harjoitushakemukset.
+- Sijoitusten harjoitustoimeksiannot oikeiden ETF-rahastojen symboleilla. Näytettävät hinnat ovat koodiin asetettuja esimerkkihintoja, eivät ajantasaisia markkinahintoja.
+- Ylläpitonäkymä voidaan avata vain käyttäjälle, jonka `users/{uid}.role` on ylläpitäjän toimesta asetettu arvoon `admin` Firebase Consolessa.
 
-## Firebase-asetukset
+## Rajoitukset ja turvallisuus
+- Älä käytä oikean pankin PIN-koodia. 6–10 numeron PIN on leikkipalvelun tunniste, ei vahva salasana.
+- Käyttäjätunnus muunnetaan muotoon `tunnus@henrybankki.invalid` vain Firebase Authenticationin sisäiseksi kirjautumistunnisteeksi.
+- Rekisteröityminen antaa kiinteän 1 000,00 € alkusaldon. Käyttäjä ei voi muuttaa omaa saldoaan mielivaltaisesti.
+- Tilisiirrot tallennetaan atomisesti ja Firestore Rules tarkistaa molempien tilien saldomuutoksen suhteessa siirtoon.
+- Muiden toimintojen tiedot ovat henkilökohtaisia harjoitusmerkintöjä. Laskun maksamista, korttimaksuja, lainan nostoa tai oikeaa arvopaperikauppaa ei tapahdu.
+- Tämä ei ole pankki, maksupalvelu, säilytyspalvelu eikä sijoituspalvelu.
 
-1. Firebase Consolessa: Authentication → Sign-in method → ota käyttöön **Email/Password**.
-2. Luo Firestore Database.
-3. Tarkista `public/config.js`: siinä ovat tämän projektin julkiset Firebase Web App -asetukset. Älä lisää sinne palvelutilin avaimia tai muita salaisuuksia.
-4. Julkaise `firestore.rules` Firestoreen.
-5. Cloudflare Pages: yhdistä tämä GitHub-repository, jätä build command tyhjäksi ja aseta output directoryksi `public`.
-6. Aseta Cloudflare Pagesin ympäristömuuttujaksi `FIREBASE_PROJECT_ID=henrybankkiv2` (tai oman Firebase-projektisi ID, jos vaihdat projektia).
-
-## Tietoturvan rajat
-
-PIN toimii Firebase Authenticationin salasanana. 6-numeroinen PIN on tarkoitettu vain leikkikäyttöön; älä käytä samaa PIN-koodia missään oikeassa palvelussa. Firebase Auth hoitaa tunnisteiden tallennuksen. Firestore-säännöt sallivat tilin luomisen vain kiinteällä 1 000,00 € alkusaldolla ja estävät selainta muuttamasta saldoa. Tämä versio ei vielä sisällä siirtoja, laskuja, kortteja, lainoja, sijoituskauppoja tai ylläpitotoimintoja.
-
-## Tärkeää
-
-HenryBankki ei ole pankki, maksupalvelu eikä sijoituspalvelu. Kaikki saldot ja tapahtumat ovat kuvitteellisia.
+## Testaus ennen käyttöä
+Tee kaksi testikäyttäjää, siirrä pieni kuvitteellinen summa niiden välillä ja varmista, että molemmat saldot muuttuvat oikein. Testaa myös, ettei käyttäjä pysty muokkaamaan tilinsä saldoa suoraan Firestore-konsolin ulkopuolelta.
