@@ -2,6 +2,17 @@ name = "henrybankki"
 compatibility_date = "2026-11-29"
 pages_build_output_dir = "public"
 
-# Configure secrets with: wrangler pages secret put FIREBASE_SERVICE_ACCOUNT_JSON
-# Configure non-secret variables in Cloudflare Pages dashboard:
-# FIREBASE_PROJECT_ID, FIREBASE_API_KEY
+[[unsafe.bindings]]
+name = "LOGIN_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }
+
+[[unsafe.bindings]]
+name = "REGISTER_LIMITER"
+type = "ratelimit"
+namespace_id = "1002"
+simple = { limit = 3, period = 60 }
+
+# Set FIREBASE_SERVICE_ACCOUNT_JSON as a Cloudflare Pages secret.
+# Set FIREBASE_PROJECT_ID and FIREBASE_API_KEY as Pages environment variables.
