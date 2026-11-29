@@ -1,0 +1,7 @@
+name = "henrybankki"
+compatibility_date = "2026-11-29"
+pages_build_output_dir = "public"
+
+# Configure secrets with: wrangler pages secret put FIREBASE_SERVICE_ACCOUNT_JSON
+# Configure non-secret variables in Cloudflare Pages dashboard:
+# FIREBASE_PROJECT_ID, FIREBASE_API_KEY
