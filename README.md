@@ -2,43 +2,53 @@
 
 > **Fiktiivinen leikkipankki.** Kaikki saldot, tilit, maksut, kortit, lainat ja sijoitustapahtumat ovat simulaatiota. Palvelulla ei voi siirtää, tallettaa tai nostaa oikeaa rahaa eikä tehdä oikeita sijoitustoimeksiantoja.
 
-HenryBankki is a play-bank application built for Cloudflare Pages + Pages Functions, Firebase Authentication and Cloud Firestore.
+Moderni Nordic-tyylinen leikkipankki: Cloudflare Pages + Pages Functions + Firebase Authentication + Cloud Firestore.
 
-## Architecture
+## Nykyinen toteutus
 
-- **Frontend:** static HTML, CSS and JavaScript hosted on Cloudflare Pages.
-- **Backend:** Cloudflare Pages Functions under `functions/api/`.
-- **Authentication:** Firebase Authentication. The planned sign-in UX is username + PIN, with server-side verification and Firebase custom tokens.
-- **Database:** Cloud Firestore. Critical financial records are writable only by trusted server code.
-- **Configuration:** public Firebase web configuration lives in `public/config.js`. Private service-account credentials and API secrets belong in Cloudflare environment secrets only.
+- Kirjautuminen käyttäjätunnuksella ja 6–10-numeroisella PIN-koodilla.
+- PIN tarkistetaan palvelimella; tietokantaan tallennetaan satunnaissuolattu PBKDF2-hash.
+- Firebase Custom Token -kirjautuminen.
+- Rekisteröinti luo käyttäjäprofiilin ja kuvitteellisen käyttötilin (1 000,00 €).
+- Profiilin ja simuloidun saldon lukeminen palvelimen kautta.
+- Cloudflare Rate Limiting -sidokset kirjautumiselle ja rekisteröinnille.
+- Firestore-säännöt estävät selainasiakkaan suorat luku- ja kirjoituspyynnöt.
+- Käyttöliittymä ja Cloudflare Pages -projektirunko.
 
-Firebase Hosting and Firebase Cloud Functions are not used.
+Maksut, kortit, lainat, säästötavoitteet, ylläpitonäkymä ja sijoitusten harjoituskaupat eivät ole vielä toteutettuja. Älä julkaise palvelua avoimeen käyttöön ennen asetusten ja suojausten testaamista.
 
-## Status
+## Arkkitehtuuri
 
-This repository is the initial project foundation. Do not treat it as a production-ready banking system. Authentication, Firestore provisioning, server-side ledger operations, admin controls, market-data integration and deployment configuration must be completed and tested before enabling public registration.
+- `public/`: staattinen käyttöliittymä. `public/config.js` sisältää ainoastaan julkisen Firebase Web App -konfiguraation.
+- `functions/api/`: Cloudflare Pages Functions -rajapinta.
+- `functions/_lib/firebase.js`: palvelinpuolen Firebase/Firestore-apurit.
+- Firebase Authentication: käyttäjäistunnot ja Custom Tokenit.
+- Cloud Firestore: käyttäjä-, tili- ja PIN-hash-tiedot.
+- Firebase Hostingia tai Firebase Cloud Functionsia ei käytetä.
 
-## Setup outline
+## Käyttöönotto
 
-1. Create a Firebase project.
-2. Enable Firebase Authentication and Cloud Firestore.
-3. Put the Firebase web app settings in `public/config.js`.
-4. Deploy the site using Cloudflare Pages with the repository root as the project root.
-5. Configure the required Cloudflare environment secrets before enabling backend endpoints.
-6. Apply `firestore.rules` and the documented indexes.
-7. Test with fictional demo accounts and fictional balances only.
+1. Luo Firebase-projekti ja lisää Web App.
+2. Ota käyttöön Firebase Authentication ja Firestore.
+3. Lisää Firebase Web Appin arvot tiedostoon `public/config.js`.
+4. Luo Google Cloudissa palvelutili ja anna sille vain tarvittavat Firestore- ja Identity Toolkit -oikeudet.
+5. Lisää koko palvelutilin JSON Cloudflare Pagesin salaisuudeksi nimellä `FIREBASE_SERVICE_ACCOUNT_JSON`. Älä koskaan lisää sitä repositoryyn.
+6. Lisää Cloudflare Pagesin ympäristömuuttujat `FIREBASE_PROJECT_ID` ja `FIREBASE_API_KEY`.
+7. Varmista, että `LOGIN_LIMITER` ja `REGISTER_LIMITER` -rate limit -sidokset ovat käytössä Wrangler-konfiguraatiossa.
+8. Ota Firebase Consolessa käyttöön `firestore.rules`.
+9. Yhdistä GitHub-repository Cloudflare Pagesiin. Build command jätetään tyhjäksi ja output directoryksi asetetaan `public`.
+10. Testaa ensin yksityisesti ja käytä vain keksittyjä tunnuksia ja saldoja.
 
-## Safety and data model principles
+## Turvahuomiot
 
-- Store monetary values as integer euro cents.
-- Never trust balances or transaction amounts supplied by the browser.
-- Record transfers as balanced ledger entries.
-- Do not delete ledger history to correct mistakes; use reversing entries.
-- Add idempotency keys to all money-like mutation endpoints.
-- Rate-limit login attempts and store only salted, slow PIN hashes.
-- Never put private keys, service-account JSON, admin credentials or market API secrets in the public repository.
-- Investment prices are reference data only; all orders and holdings are simulated.
+- Älä koskaan käytä oikean pankin PIN-koodia.
+- PIN on simulaatiopalvelun tunniste, ei oikean pankin tunnistautumisratkaisu.
+- PIN-hash lasketaan PBKDF2-SHA-256:lla ja satunnaisella suolalla palvelimella.
+- Kirjautumisen ja rekisteröinnin IP-kohtaiset nopeusrajat ovat käytössä.
+- Rahamäärät tallennetaan kokonaisina sentteinä.
+- Saldot ja tapahtumat saa muuttaa vain palvelin.
+- Sijoitusten hinnat ovat viitetietoa; kaikki ostot ja omistukset ovat simuloituja.
 
-## License
+## Tärkeää
 
-No license has been selected yet. All rights reserved by the repository owner unless a license is added.
+Tämä on leikkipankki, ei oikea pankki, maksupalvelu tai sijoituspalvelu. Nykyinen versio on toiminnallinen kirjautumisen ja tilin perustamisen pohja, ei vielä kaikkien suunniteltujen pankkitoimintojen valmis julkaisuversio.
