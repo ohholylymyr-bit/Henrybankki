@@ -67,3 +67,12 @@ input:focus,select:focus{border-color:#73c99c;box-shadow:0 0 0 3px #73c99c14}
 @media(max-width:900px){.layout{grid-template-columns:75px minmax(0,1fr)}.sidebar{padding:20px 10px}.brand{justify-content:center;padding:0 0 30px}.brand>span:last-child,.side-label,.nav span,.demo-pill,.logout{display:none}.nav{justify-content:center;padding:13px 0}.main{padding-left:22px;padding-right:22px}.auth-layout{grid-template-columns:1fr 360px;gap:4%;padding:35px 0}}
 @media(max-width:650px){.layout{display:block}.sidebar{height:auto;position:sticky;z-index:5;top:0;padding:9px 12px;display:flex;flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid #ffffff15}.brand{margin-right:12px;padding:0}.sidebar nav{display:flex;overflow:auto;gap:3px}.nav{min-width:38px}.side-bottom{display:none}.main{padding:0 16px 28px}.topbar{height:57px}.auth-layout{display:block;padding:36px 0}.hero h1{font-size:42px}.hero-foot{margin:25px 0}.auth-card{padding:20px}.welcome{padding:30px 0 20px}.welcome h1{font-size:29px}.balance{font-size:34px}.balance-card{padding:23px}.quick-grid{grid-template-columns:repeat(2,1fr);margin-bottom:28px}.notice{font-size:9px}.notice small{display:none}.app-footer{display:grid;gap:7px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+.mini-stats{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:11px}
+.mini-stats>div{display:grid;grid-template-columns:30px 1fr;align-items:center;column-gap:9px;background:linear-gradient(145deg,#152438,#101c2c);border:1px solid #ffffff11;border-radius:11px;padding:12px 15px}
+.mini-stats .stat-icon{grid-row:span 2;width:27px;height:27px;display:grid;place-items:center;border-radius:8px;font-size:15px}
+.mini-stats .mint{background:#1d4035;color:var(--mint)}.mini-stats .coral{background:#432d31;color:#f2a69e}
+.mini-stats small{font-size:8px;letter-spacing:.08em;color:#9aabbd}
+.mini-stats strong{font:700 17px Manrope;margin-top:3px}
+.date-chip{font-size:9px;color:#a8bacb;border:1px solid #ffffff12;border-radius:8px;padding:9px 12px}
+@media(max-width:650px){.mini-stats{gap:7px}.mini-stats>div{padding:10px 8px;grid-template-columns:24px 1fr;column-gap:6px}.mini-stats .stat-icon{width:22px;height:22px;font-size:12px}.mini-stats small{font-size:7px}.mini-stats strong{font-size:14px}.date-chip{font-size:8px;padding:7px}}
