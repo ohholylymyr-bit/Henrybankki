@@ -1,80 +1,59 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,onAuthStateChanged,signOut,deleteUser} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import {getFirestore,doc,getDoc,writeBatch} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,collection,addDoc,getDocs,query,where,orderBy,limit,runTransaction,writeBatch,serverTimestamp,updateDoc} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-const cfg=window.HENRYBANKKI_CONFIG;
-const authView=document.querySelector("#authView");
-const appView=document.querySelector("#appView");
-const form=document.querySelector("#authForm");
-const message=document.querySelector("#authMessage");
-const submit=document.querySelector("#authSubmit");
-let mode="login",auth,db;
-
-document.querySelector("#year").textContent=new Date().getFullYear();
-function setMessage(text,error=true){message.textContent=text;message.style.color=error?"#ffb6a8":"#a8e5c1";}
-function setMode(next){
- mode=next;
- document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===mode));
- document.querySelector("#authTitle").textContent=mode==="login"?"Tervetuloa takaisin":"Luo oma tunnus";
- document.querySelector("#authDesc").textContent=mode==="login"?"Kirjaudu käyttäjätunnuksellasi.":"Valitse itsellesi käyttäjätunnus ja PIN.";
- submit.innerHTML=mode==="login"?'Kirjaudu sisään <span>→</span>':'Luo leikkipankkitili <span>→</span>';
- document.querySelector("#pin").autocomplete=mode==="login"?"current-password":"new-password";
- setMessage("");
+const cfg=window.HENRYBANKKI_CONFIG;let auth,db,currentUser,profile,account;
+const $=s=>document.querySelector(s), money=c=>new Intl.NumberFormat("fi-FI",{style:"currency",currency:"EUR"}).format((Number(c)||0)/100), cents=v=>Math.round(Number(v)*100);
+const fmtDate=v=>{const d=v?.toDate?v.toDate():new Date(v||Date.now());return d.toLocaleDateString("fi-FI");};
+const setMsg=(id,t,ok=false)=>{const e=$(id);if(e){e.textContent=t;e.style.color=ok?"#a8e5c1":"#ffb6a8";}};
+const emailFor=u=>u+"@henrybankki.invalid";
+const instruments={
+ "VWCE.DE":{name:"Vanguard FTSE All-World",price:137.5,currency:"EUR"},
+ "IWDA.AS":{name:"iShares Core MSCI World",price:105.2,currency:"EUR"},
+ "VUAA.L":{name:"Vanguard S&P 500",price:98.4,currency:"EUR"},
+ "EIMI.L":{name:"iShares Core MSCI Emerging Markets IMI",price:31.8,currency:"EUR"},
+ "XEON.DE":{name:"Xtrackers II EUR Overnight Rate Swap",price:想, currency:"EUR"}
+};
+instruments["XEON.DE"].price=141.7;
+let currentView="overview";
+function authMode(mode){document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.tab===mode));$("#authTitle").textContent=mode==="login"?"Tervetuloa takaisin":"Luo oma tunnus";$("#authDesc").textContent=mode==="login"?"Kirjaudu käyttäjätunnuksellasi.":"Valitse käyttäjätunnus ja PIN.";$("#authSubmit").textContent=mode==="login"?"Kirjaudu sisään →":"Luo leikkipankkitili →";$("#authForm").dataset.mode=mode;setMsg("#authMessage","");}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>authMode(b.dataset.tab)));
+function go(view){currentView=view;document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!=="view-"+view);document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n.dataset.view===view));$("#pageName").textContent=({overview:"Yleiskatsaus",transfers:"Tilisiirrot",history:"Tapahtumat",savings:"Säästäminen",invoices:"Laskut",cards:"Kortit",loans:"Lainat",invest:"Sijoitukset",admin:"Ylläpito"})[view]||view;loadView(view).catch(e=>console.error(e));}
+document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>go(b.dataset.view)));
+document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.go)));
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function loadProfile(){
+ const [u,a]=await Promise.all([getDoc(doc(db,"users",currentUser.uid)),getDoc(doc(db,"accounts",currentUser.uid))]);
+ if(!u.exists()||!a.exists())throw new Error("Käyttäjätiliä ei löytynyt.");
+ profile=u.data();account=a.data();
+ $("#displayName").textContent=profile.username;$("#headerName").textContent=profile.username;$("#avatar").textContent=profile.username[0].toUpperCase();
+ $("#balance").textContent=money(account.balanceCents);
+ $(".admin-nav").hidden=profile.role!=="admin";
 }
-document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setMode(b.dataset.tab)));
-function authEmail(username){return username.toLowerCase()+"@henrybankki.invalid";}
-
-form.addEventListener("submit",async event=>{
- event.preventDefault();
- if(!auth||!db)return setMessage("Firebase-asetukset puuttuvat. Tarkista public/config.js.");
- const username=document.querySelector("#username").value.trim().toLowerCase();
- const pin=document.querySelector("#pin").value.trim();
- if(!/^[a-z0-9_]{3,24}$/.test(username))return setMessage("Käyttäjätunnuksessa voi olla 3–24 merkkiä (a–z, 0–9 ja _).");
- if(!/^\d{6,10}$/.test(pin))return setMessage("PIN-koodissa pitää olla 6–10 numeroa.");
- submit.disabled=true;submit.textContent="Hetkinen…";
- try{
-  if(mode==="register"){
-   const usernameRef=doc(db,"usernames",username);
-   const existing=await getDoc(usernameRef);
-   if(existing.exists())throw new Error("Tämä käyttäjätunnus on jo käytössä.");
-   const credential=await createUserWithEmailAndPassword(auth,authEmail(username),pin);
-   try{
-    const uid=credential.user.uid,batch=writeBatch(db);
-    batch.set(usernameRef,{uid,username});
-    batch.set(doc(db,"users",uid),{uid,username,role:"customer"});
-    batch.set(doc(db,"accounts",uid),{uid,accountName:"Käyttötili",currency:"EUR",balanceCents:100000});
-    await batch.commit();
-   }catch(error){await deleteUser(credential.user);throw error;}
-  }else{
-   await signInWithEmailAndPassword(auth,authEmail(username),pin);
-  }
-  document.querySelector("#pin").value="";
- }catch(error){
-  const code=error.code||"";
-  if(code==="auth/email-already-in-use")setMessage("Tämä käyttäjätunnus on jo käytössä.");
-  else if(code==="auth/invalid-credential"||code==="auth/wrong-password"||code==="auth/user-not-found")setMessage("Virheellinen käyttäjätunnus tai PIN.");
-  else if(code==="auth/weak-password")setMessage("PIN-koodin pitää olla vähintään 6 numeroa.");
-  else if(code==="permission-denied"||code==="firestore/permission-denied")setMessage("Firestore-säännöt eivät ole vielä käytössä tai estävät rekisteröitymisen.");
-  else setMessage(error.message||"Toiminto epäonnistui.");
- }finally{
-  submit.disabled=false;
-  submit.innerHTML=mode==="login"?'Kirjaudu sisään <span>→</span>':'Luo leikkipankkitili <span>→</span>';
- }
-});
-
-document.querySelector("#logoutBtn").addEventListener("click",()=>signOut(auth));
-try{
- if(!cfg?.firebase?.apiKey||cfg.firebase.apiKey.startsWith("PASTE_"))throw new Error("Firebase config missing");
- const app=initializeApp(cfg.firebase);auth=getAuth(app);db=getFirestore(app);
- onAuthStateChanged(auth,async user=>{
-  authView.hidden=!!user;appView.hidden=!user;
-  if(!user)return;
-  try{
-   const [profileSnap,accountSnap]=await Promise.all([getDoc(doc(db,"users",user.uid)),getDoc(doc(db,"accounts",user.uid))]);
-   if(!profileSnap.exists()||!accountSnap.exists())throw new Error("Tilitietoja ei löytynyt.");
-   const profile=profileSnap.data(),account=accountSnap.data();
-   document.querySelector("#displayName").textContent=profile.username;
-   document.querySelector("#balance").textContent=new Intl.NumberFormat("fi-FI",{style:"currency",currency:"EUR"}).format((account.balanceCents||0)/100);
-  }catch(error){setMessage("Tilitietojen lataaminen epäonnistui. Tarkista Firestore-säännöt.");}
- });
-}catch(error){setMessage("Firebase ei ole vielä määritetty. Tarkista public/config.js.");}
+async function getItems(path){const snap=await getDocs(query(collection(db,path),orderBy("createdAt","desc"),limit(50)));return snap.docs.map(d=>({id:d.id,...d.data()}));}
+async function loadTransfers(){
+ const [sent,received]=await Promise.all([getDocs(query(collection(db,"transfers"),where("fromUid","==",currentUser.uid),limit(50))),getDocs(query(collection(db,"transfers"),where("toUid","==",currentUser.uid),limit(50)))]);
+ return [...sent.docs,...received.docs].map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+}
+function transferRow(t){const outgoing=t.fromUid===currentUser.uid;return `<div class="list-row"><span class="tx-icon">${outgoing?"↗":"↙"}</span><div class="tx-main"><strong>${outgoing?"Siirto käyttäjälle ":"Siirto käyttäjältä "}${esc(outgoing?t.toUsername:t.fromUsername)}</strong><small>${fmtDate(t.createdAt)} · ${esc(t.note||"Tilisiirto")}</small></div><strong class="${outgoing?"negative":"positive"}">${outgoing?"−":"+"}${money(t.amountCents)}</strong></div>`;}
+async function loadOverview(){await loadProfile();const ts=await loadTransfers();$("#recentList").innerHTML=ts.length?ts.slice(0,5).map(transferRow).join():'<div class="empty">Ei vielä tapahtumia.</div>';}
+async function loadHistory(){const ts=await loadTransfers();$("#historyList").innerHTML=ts.length?ts.map(transferRow).join():'<div class="empty">Tapahtumahistoria on tyhjä.</div>';}
+async function loadGoals(){const items=await getItems(`users/${currentUser.uid}/goals`);$("#goalsList").innerHTML=items.length?items.map(g=>{const p=Math.min(100,Math.round((g.savedCents/g.targetCents)*100));return `<article class="data-card"><div class="card-top"><strong>${esc(g.name)}</strong><span>${p}%</span></div><div class="progress"><i style="width:${p}%"></i></div><p>${money(g.savedCents)} / ${money(g.targetCents)}</p></article>`;}).join():'<div class="empty">Et ole luonut vielä säästötavoitteita.</div>';}
+async function loadInvoices(){const items=await getItems(`users/${currentUser.uid}/invoices`);$("#invoicesList").innerHTML=items.length?items.map(i=>`<article class="data-card"><div class="card-top"><strong>${esc(i.name)}</strong><span class="tag">${esc(i.status)}</span></div><p>${money(i.amountCents)} · Eräpäivä ${fmtDate(i.dueDate)}</p><small>Viite: HB-${i.reference}</small></article>`).join():'<div class="empty">Ei laskuja.</div>';}
+async function loadCards(){const items=await getItems(`users/${currentUser.uid}/cards`);$("#cardsList").innerHTML=items.length?items.map(c=>`<article class="play-card"><div class="card-top"><b>HENRYBANKKI</b><span>SIMULAATIO</span></div><div class="card-chip">▦</div><div class="card-id">HB •••• ${esc(c.shortId)}</div><div class="card-top"><strong>${esc(c.name)}</strong><button class="quiet" data-card-toggle="${c.id}">${c.locked?"Avaa":"Lukitse"}</button></div><small>Ei oikea maksukortti · Tila: ${c.locked?"Lukittu":"Aktiivinen"}</small></article>`).join():'<div class="empty">Sinulla ei ole vielä leikkikortteja.</div>';document.querySelectorAll("[data-card-toggle]").forEach(b=>b.addEventListener("click",async()=>{const c=items.find(x=>x.id===b.dataset.cardToggle);await updateDoc(doc(db,`users/${currentUser.uid}/cards`,c.id),{locked:!c.locked});loadCards();}));}
+async function loadLoans(){const items=await getItems(`users/${currentUser.uid}/loans`);$("#loansList").innerHTML=items.length?items.map(l=>`<article class="data-card"><div class="card-top"><strong>${money(l.amountCents)} harjoituslaina</strong><span class="tag">${esc(l.status)}</span></div><p>${l.rate}% · ${l.years} vuotta · kuukausierä ${money(l.monthlyCents)}</p></article>`).join():'<div class="empty">Ei lainahakemuksia.</div>';}
+async function loadInvest(){const prices=Object.entries(instruments);$("#marketGrid").innerHTML=prices.map(([s,i])=>`<article class="market-card"><small>${s} · ESIMERKKIHINTA</small><strong>${esc(i.name)}</strong><b>${money(cents(i.price))}</b><span>Viitteellinen, ei reaaliaikainen</span></article>`).join();const orders=await getItems(`users/${currentUser.uid}/orders`);$("#ordersList").innerHTML=orders.length?orders.map(o=>`<div class="list-row"><span class="tx-icon">⌁</span><div class="tx-main"><strong>${esc(o.side==="buy"?"Osto":"Myynti")} · ${esc(o.symbol)}</strong><small>${esc(o.instrumentName)} · ${fmtDate(o.createdAt)}</small></div><strong>${Number(o.units).toFixed(3)} kpl</strong></div>`).join():'<div class="empty">Ei harjoitustoimeksiantoja.</div>';}
+async function loadAdmin(){if(profile.role!=="admin")return go("overview");const snap=await getDocs(query(collection(db,"users"),limit(100)));$("#adminList").innerHTML=snap.docs.map(d=>`<div class="list-row"><div class="tx-main"><strong>${esc(d.data().username)}</strong><small>${d.id}</small></div><span class="tag">${esc(d.data().role)}</span></div>`).join();}
+async function loadView(view){if(!currentUser)return;if(!profile)await loadProfile();if(view==="overview")return loadOverview();if(view==="history")return loadHistory();if(view==="savings")return loadGoals();if(view==="invoices")return loadInvoices();if(view==="cards")return loadCards();if(view==="loans")return loadLoans();if(view==="invest")return loadInvest();if(view==="admin")return loadAdmin();}
+$("#authForm").addEventListener("submit",async e=>{e.preventDefault();const username=$("#username").value.trim().toLowerCase(),pin=$("#pin").value.trim(),mode=e.currentTarget.dataset.mode||"login";if(!/^[a-z0-9_]{3,24}$/.test(username))return setMsg("#authMessage","Käyttäjätunnus: 3–24 merkkiä, a–z, numerot ja alaviiva.");if(!/^\d{6,10}$/.test(pin))return setMsg("#authMessage","PIN-koodissa pitää olla 6–10 numeroa.");$("#authSubmit").disabled=true;try{if(mode==="register"){const index=doc(db,"usernames",username);if((await getDoc(index)).exists())throw new Error("Käyttäjätunnus on jo käytössä.");const cred=await createUserWithEmailAndPassword(auth,emailFor(username),pin);const batch=writeBatch(db);batch.set(index,{uid:cred.user.uid,username});batch.set(doc(db,"users",cred.user.uid),{uid:cred.user.uid,username,role:"customer",createdAt:serverTimestamp()});batch.set(doc(db,"accounts",cred.user.uid),{uid:cred.user.uid,accountName:"Käyttötili",currency:"EUR",balanceCents:100000,createdAt:serverTimestamp()});await batch.commit();}else await signInWithEmailAndPassword(auth,emailFor(username),pin);$("#pin").value="";}catch(err){const code=err.code||"";setMsg("#authMessage",code==="auth/invalid-credential"||code==="auth/user-not-found"?"Virheellinen käyttäjätunnus tai PIN.":code==="auth/email-already-in-use"?"Käyttäjätunnus on jo käytössä.":err.message||"Kirjautuminen epäonnistui.");}finally{$("#authSubmit").disabled=false;}});
+$("#logoutBtn").addEventListener("click",()=>signOut(auth));
+$("#transferForm").addEventListener("submit",async e=>{e.preventDefault();const username=$("#recipient").value.trim().toLowerCase(),amount=cents($("#transferAmount").value),note=$("#transferNote").value.trim();try{if(!Number.isSafeInteger(amount)||amount<=0)throw new Error("Tarkista summa.");if(username===profile.username)throw new Error("Et voi siirtää rahaa itsellesi.");const index=await getDoc(doc(db,"usernames",username));if(!index.exists())throw new Error("Vastaanottajaa ei löydy.");const toUid=index.data().uid,toAccountRef=doc(db,"accounts",toUid),fromRef=doc(db,"accounts",currentUser.uid),toSnap=await getDoc(toAccountRef);if(!toSnap.exists())throw new Error("Vastaanottajan tiliä ei löydy.");const transferRef=doc(collection(db,"transfers"));await runTransaction(db,async tx=>{const [from,to]=await Promise.all([tx.get(fromRef),tx.get(toAccountRef)]);if(!from.exists()||!to.exists())throw new Error("Tiliä ei löydy.");if(from.data().balanceCents<amount)throw new Error("Tilillä ei ole riittävästi leikkirahaa.");tx.update(fromRef,{balanceCents:from.data().balanceCents-amount,lastTransferId:transferRef.id});tx.update(toAccountRef,{balanceCents:to.data().balanceCents+amount,lastTransferId:transferRef.id});tx.set(transferRef,{fromUid:currentUser.uid,toUid,fromUsername:profile.username,toUsername:username,amountCents:amount,note,createdAt:serverTimestamp()});});$("#transferForm").reset();setMsg("#transferMessage","Leikkisiirto onnistui!",true);await loadProfile();}catch(err){setMsg("#transferMessage",err.message||"Siirto epäonnistui.");}});
+$("#goalForm").addEventListener("submit",async e=>{e.preventDefault();try{const name=$("#goalName").value.trim(),target=cents($("#goalTarget").value),saved=cents($("#goalSaved").value||0);if(target<=0||saved<0||saved>target)throw new Error("Tarkista tavoitesumma ja alkutilanne.");await addDoc(collection(db,`users/${currentUser.uid}/goals`),{name,targetCents:target,savedCents:saved,createdAt:serverTimestamp()});e.target.reset();setMsg("#goalMessage","Tavoite luotu.",true);loadGoals();}catch(err){setMsg("#goalMessage",err.message);}});
+$("#invoiceForm").addEventListener("submit",async e=>{e.preventDefault();try{const amount=cents($("#invoiceAmount").value),due=$("#invoiceDue").value;if(amount<=0||!due)throw new Error("Tarkista laskun tiedot.");const reference=String(Math.floor(10000000+Math.random()*90000000));await addDoc(collection(db,`users/${currentUser.uid}/invoices`),{name:$("#invoiceName").value.trim(),amountCents:amount,dueDate:due,status:"Avoin",reference,createdAt:serverTimestamp()});e.target.reset();setMsg("#invoiceMessage","Lasku luotu.",true);loadInvoices();}catch(err){setMsg("#invoiceMessage",err.message);}});
+$("#newCard").addEventListener("click",async()=>{try{const shortId=crypto.getRandomValues(new Uint8Array(2)).reduce((n,b)=>n*256+b,0).toString(16).toUpperCase().padStart(4,"0");await addDoc(collection(db,`users/${currentUser.uid}/cards`),{name:"Virtuaalinen leikkikortti",shortId,locked:false,createdAt:serverTimestamp()});loadCards();}catch(e){alert(e.message);}});
+function loanCalc(){const amount=Number($("#loanAmount").value),rate=Number($("#loanRate").value)/1200,n=Number($("#loanYears").value)*12;if(!amount||!n)return;const p=rate===0?amount/n:amount*rate/(1-Math.pow(1+rate,-n));$("#loanMonthly").textContent=money(cents(p));}
+["#loanAmount","#loanRate","#loanYears"].forEach(s=>$(s).addEventListener("input",loanCalc));loanCalc();
+$("#loanForm").addEventListener("submit",async e=>{e.preventDefault();try{const amount=Number($("#loanAmount").value),rate=Number($("#loanRate").value),years=Number($("#loanYears").value),monthly=Number($("#loanMonthly").textContent.replace(/[^0-9,]/g,"").replace(",", "."));await addDoc(collection(db,`users/${currentUser.uid}/loans`),{amountCents:cents(amount),rate,years,monthlyCents:cents(monthly),status:"Harjoitushakemus",createdAt:serverTimestamp()});setMsg("#loanMessage","Harjoitushakemus tallennettu.",true);loadLoans();}catch(err){setMsg("#loanMessage",err.message);}});
+$("#investForm").addEventListener("submit",async e=>{e.preventDefault();try{const symbol=$("#instrument").value,side=$("#investSide").value,units=Number($("#investUnits").value),inst=instruments[symbol];if(!Number.isFinite(units)||units<=0)throw new Error("Tarkista osuuksien määrä.");await addDoc(collection(db,`users/${currentUser.uid}/orders`),{symbol,side,units,instrumentName:inst.name,referencePrice:inst.price,currency:inst.currency,status:"Simuloitu",createdAt:serverTimestamp()});setMsg("#investMessage","Simuloitu toimeksianto tallennettu. Käyttötilin saldoa ei muutettu.",true);loadInvest();}catch(err){setMsg("#investMessage",err.message);}});
+onAuthStateChanged(auth,async user=>{currentUser=user;$("#authView").hidden=!!user;$("#appView").hidden=!user;if(!user){profile=null;return;}try{await loadProfile();go("overview");}catch(e){console.error(e);}});
+try{if(!cfg?.firebase?.apiKey||cfg.firebase.apiKey.startsWith("PASTE_"))throw new Error("Config puuttuu");const app=initializeApp(cfg.firebase);auth=getAuth(app);db=getFirestore(app);}catch(e){$("#authMessage").textContent="Firebase-asetukset puuttuvat: täytä public/config.js.";}
