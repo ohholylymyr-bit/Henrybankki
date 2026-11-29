@@ -1,6 +1,10 @@
 import {googleAccessToken,firestoreCommit,fields,makeCustomToken,hashPin,enc,toBase64,jsonResponse} from "../../_lib/firebase.js";
 export async function onRequestPost({request,env}) {
   try {
+    if(!env.REGISTER_LIMITER) return jsonResponse({error:"Rekisteröitymisen suojausrajoitusta ei ole määritetty."},503);
+    const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+    const rate=await env.REGISTER_LIMITER.limit({key:ip});
+    if(!rate.success) return jsonResponse({error:"Liian monta rekisteröitymisyritystä. Yritä myöhemmin uudelleen."},429);
     const {username,pin}=await request.json();
     const clean=String(username||"").trim().toLowerCase();
     if(!/^[a-z0-9_]{3,24}$/.test(clean)) return jsonResponse({error:"Käyttäjätunnus: 3–24 merkkiä (a–z, 0–9 ja _)."},400);
