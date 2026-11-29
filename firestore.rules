@@ -35,7 +35,7 @@ service cloud.firestore {
    allow update: if admin() || (signed(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balanceCents','lastTransferId']) &&
     request.resource.data.lastTransferId is string && validTransfer(request.resource.data.lastTransferId,uid) &&
     ((getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.fromUid == uid &&
-      request.resource.data.balanceCents == resource.data.balanceCents - getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.amountCents) ||
+      request.resource.data.balanceCents == resource.data.balanceCents - getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.amountCents && request.resource.data.balanceCents >= 0) ||
      (getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.toUid == uid &&
       request.resource.data.balanceCents == resource.data.balanceCents + getAfter(/databases/$(database)/documents/transfers/$(request.resource.data.lastTransferId)).data.amountCents)));
    allow delete: if false;
