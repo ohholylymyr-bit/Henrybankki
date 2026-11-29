@@ -83,3 +83,13 @@ input:focus,select:focus{border-color:#73c99c;box-shadow:0 0 0 3px #73c99c14}
 .search-wrap input{width:100%;margin:0;padding:12px 14px 12px 39px;background:#0b1625;border:1px solid #2a3c51;border-radius:8px;color:#f1f6fa;font-size:11px}
 .secondary-btn{background:#18283a;border:1px solid #ffffff16;color:#c4d2df;border-radius:8px;padding:0 15px;font-size:10px}
 @media(max-width:650px){.history-toolbar{gap:7px}.secondary-btn{padding:0 10px}}
+
+/* Navigation and page routing */
+[hidden]{display:none!important}
+.nav{display:flex;align-items:center;gap:12px;width:100%;text-decoration:none;text-align:left;color:#aab8c7;cursor:pointer}
+.nav-icon{width:19px;height:19px;flex:0 0 19px;display:block}
+.nav.active{color:var(--green);background:linear-gradient(90deg,#1d3d37,#1a302f);border:1px solid #5ba98125}
+.nav.active .nav-icon{color:var(--green)}
+.quick{display:flex;align-items:center;gap:10px;text-decoration:none}
+.quick svg{width:19px;height:19px;stroke:var(--green);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+a.text-btn{color:var(--green);text-decoration:none;font-size:10px}
