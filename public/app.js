@@ -2,7 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase
 import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,onAuthStateChanged,signOut,deleteUser} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {getFirestore,doc,getDoc,setDoc,collection,addDoc,getDocs,query,where,orderBy,limit,runTransaction,writeBatch,serverTimestamp,updateDoc,increment} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-const cfg=window.HENRYBANKKI_CONFIG;let auth,db,currentUser,profile,account;
+const cfg=window.HENRYBANKKI_CONFIG;let auth,db,currentUser,profile,account,registrationInProgress=false;
 const $=s=>document.querySelector(s), money=c=>new Intl.NumberFormat("fi-FI",{style:"currency",currency:"EUR"}).format((Number(c)||0)/100), cents=v=>Math.round(Number(v)*100);
 const fmtDate=v=>{const d=v?.toDate?v.toDate():new Date(v||Date.now());return d.toLocaleDateString("fi-FI");};
 const setMsg=(id,t,ok=false)=>{const e=$(id);if(e){e.textContent=t;e.style.color=ok?"#a8e5c1":"#ffb6a8";}};
@@ -32,24 +32,28 @@ async function loadTransfers(){
 }
 async function loadProfile(){
  if(!currentUser)throw new Error("Kirjautuminen ei ole valmis. Yritä uudelleen.");
- let userSnap,accountSnap,lastError;
- // Firebase Auth may notify the page before the registration batch has finished.
- for(let attempt=0;attempt<12;attempt++){
-  try{
-   [userSnap,accountSnap]=await Promise.all([
-    getDoc(doc(db,"users",currentUser.uid)),
-    getDoc(doc(db,"accounts",currentUser.uid))
-   ]);
-   if(userSnap.exists()&&accountSnap.exists())break;
-  }catch(err){lastError=err;throw err;}
-  if(attempt<11)await new Promise(resolve=>setTimeout(resolve,250));
+ const uid=currentUser.uid;
+ const username=String(currentUser.email||"").split("@")[0].toLowerCase();
+ if(!/^[a-z0-9_]{3,24}$/.test(username))throw new Error("Käyttäjätunnusta ei voitu tunnistaa kirjautumistiedoista.");
+ const userRef=doc(db,"users",uid),accountRef=doc(db,"accounts",uid),indexRef=doc(db,"usernames",username);
+ let [userSnap,accountSnap,indexSnap]=await Promise.all([getDoc(userRef),getDoc(accountRef),getDoc(indexRef)]);
+ // Heal an interrupted registration without ever changing an existing account balance.
+ if(!indexSnap.exists()||!userSnap.exists()||!accountSnap.exists()){
+  if(indexSnap.exists()&&indexSnap.data().uid!==uid)throw new Error("Käyttäjätunnuksen omistajuus ei täsmää. Ota yhteys ylläpitäjään.");
+  const batch=writeBatch(db);
+  if(!indexSnap.exists())batch.set(indexRef,{uid,username});
+  if(!userSnap.exists())batch.set(userRef,{uid,username,role:"customer",createdAt:serverTimestamp()});
+  if(!accountSnap.exists())batch.set(accountRef,{uid,accountName:"Käyttötili",currency:"EUR",balanceCents:0,createdAt:serverTimestamp()});
+  try{await batch.commit();}catch(err){
+   if(err.code==="permission-denied")throw new Error("Firebase esti tilitietojen luonnin (permission-denied). Julkaise GitHubin päivitetty firestore.rules Firebase Consolessa: Firestore Database → Rules → Publish.");
+   throw err;
+  }
+  [userSnap,accountSnap]=await Promise.all([getDoc(userRef),getDoc(accountRef)]);
  }
- if(!userSnap?.exists()||!accountSnap?.exists()){
-  throw new Error(lastError?.message||"Käyttäjätilin tiedot eivät valmistuneet. Päivitä sivu hetken kuluttua. Jos ongelma jatkuu, tarkista Firestore Rules.");
- }
- profile={uid:currentUser.uid,...userSnap.data()};
- account={uid:currentUser.uid,...accountSnap.data()};
- const name=profile.username||currentUser.email?.split("@")[0]||"Asiakas";
+ if(!userSnap.exists()||!accountSnap.exists())throw new Error("Käyttäjäprofiili tai käyttötili puuttuu edelleen tallennuksen jälkeen.");
+ profile={uid,...userSnap.data()};
+ account={uid,...accountSnap.data()};
+ const name=profile.username||username||"Asiakas";
  const headerName=$("#headerName"),avatar=$("#avatar"),displayName=$("#displayName");
  if(headerName)headerName.textContent=name;
  if(displayName)displayName.textContent=name;
@@ -86,7 +90,43 @@ async function loadView(view){
  if(view==="invest")return loadInvest();
  if(view==="admin")return loadAdmin();
 }
-$("#authForm")?.addEventListener("submit",async e=>{e.preventDefault();const username=$("#username").value.trim().toLowerCase(),pin=$("#pin").value.trim(),mode=e.currentTarget.dataset.mode||"login";if(!/^[a-z0-9_]{3,24}$/.test(username))return setMsg("#authMessage","Käyttäjätunnus: 3–24 merkkiä, a–z, numerot ja alaviiva.");if(!/^\d{6,10}$/.test(pin))return setMsg("#authMessage","PIN-koodissa pitää olla 6–10 numeroa.");$("#authSubmit").disabled=true;try{if(mode==="register"){const index=doc(db,"usernames",username);if((await getDoc(index)).exists())throw new Error("Käyttäjätunnus on jo käytössä.");const cred=await createUserWithEmailAndPassword(auth,emailFor(username),pin);try{const batch=writeBatch(db);batch.set(index,{uid:cred.user.uid,username});batch.set(doc(db,"users",cred.user.uid),{uid:cred.user.uid,username,role:"customer",createdAt:serverTimestamp()});batch.set(doc(db,"accounts",cred.user.uid),{uid:cred.user.uid,accountName:"Käyttötili",currency:"EUR",balanceCents:0,createdAt:serverTimestamp()});await batch.commit();}catch(writeError){await deleteUser(cred.user);throw writeError;}}else await signInWithEmailAndPassword(auth,emailFor(username),pin);$("#pin").value="";}catch(err){const code=err.code||"";setMsg("#authMessage",code==="auth/invalid-credential"||code==="auth/user-not-found"?"Virheellinen käyttäjätunnus tai PIN.":code==="auth/email-already-in-use"?"Käyttäjätunnus on jo käytössä.":err.message||"Kirjautuminen epäonnistui.");}finally{$("#authSubmit").disabled=false;}});
+$("#authForm")?.addEventListener("submit",async e=>{
+ e.preventDefault();
+ const username=$("#username").value.trim().toLowerCase(),pin=$("#pin").value.trim(),mode=e.currentTarget.dataset.mode||"login";
+ if(!/^[a-z0-9_]{3,24}$/.test(username))return setMsg("#authMessage","Käyttäjätunnus: 3–24 merkkiä, a–z, numerot ja alaviiva.");
+ if(!/^\\d{6,10}$/.test(pin))return setMsg("#authMessage","PIN-koodissa pitää olla 6–10 numeroa.");
+ $("#authSubmit").disabled=true;
+ try{
+  if(mode==="register"){
+   registrationInProgress=true;
+   const index=doc(db,"usernames",username);
+   if((await getDoc(index)).exists())throw new Error("Käyttäjätunnus on jo käytössä.");
+   const cred=await createUserWithEmailAndPassword(auth,emailFor(username),pin);
+   currentUser=cred.user;
+   try{
+    const batch=writeBatch(db);
+    batch.set(index,{uid:cred.user.uid,username});
+    batch.set(doc(db,"users",cred.user.uid),{uid:cred.user.uid,username,role:"customer",createdAt:serverTimestamp()});
+    batch.set(doc(db,"accounts",cred.user.uid),{uid:cred.user.uid,accountName:"Käyttötili",currency:"EUR",balanceCents:0,createdAt:serverTimestamp()});
+    await batch.commit();
+   }catch(writeError){
+    try{await deleteUser(cred.user);}catch(cleanupError){console.error("Could not remove incomplete auth user:",cleanupError);}
+    currentUser=null;
+    throw writeError;
+   }
+   registrationInProgress=false;
+   $("#pin").value="";
+   location.replace("/index.html");
+   return;
+  }
+  await signInWithEmailAndPassword(auth,emailFor(username),pin);
+  $("#pin").value="";
+ }catch(err){
+  registrationInProgress=false;
+  const code=err.code||"";
+  setMsg("#authMessage",code==="auth/invalid-credential"||code==="auth/user-not-found"?"Virheellinen käyttäjätunnus tai PIN.":code==="auth/email-already-in-use"?"Käyttäjätunnus on jo käytössä.":err.message||"Kirjautuminen epäonnistui.");
+ }finally{$("#authSubmit").disabled=false;}
+});
 $("#logoutBtn")?.addEventListener("click",()=>signOut(auth));
 $("#transferForm")?.addEventListener("submit",async e=>{e.preventDefault();const username=$("#recipient").value.trim().toLowerCase(),amount=cents($("#transferAmount").value),note=$("#transferNote").value.trim();try{if(!Number.isSafeInteger(amount)||amount<=0||amount>10000000)throw new Error("Tarkista summa (enintään 100 000 €).");if(username===profile.username)throw new Error("Et voi siirtää rahaa itsellesi.");if(account.balanceCents<amount)throw new Error("Tilillä ei ole riittävästi leikkirahaa.");const index=await getDoc(doc(db,"usernames",username));if(!index.exists())throw new Error("Vastaanottajaa ei löydy.");const toUid=index.data().uid,toAccountRef=doc(db,"accounts",toUid),fromRef=doc(db,"accounts",currentUser.uid),transferRef=doc(collection(db,"transfers"));const batch=writeBatch(db);batch.update(fromRef,{balanceCents:account.balanceCents-amount,lastTransferId:transferRef.id});batch.update(toAccountRef,{balanceCents:increment(amount),lastTransferId:transferRef.id});batch.set(transferRef,{fromUid:currentUser.uid,toUid,fromUsername:profile.username,toUsername:username,amountCents:amount,note,createdAt:serverTimestamp()});await batch.commit();$("#transferForm").reset();setMsg("#transferMessage","Leikkisiirto onnistui!",true);await loadProfile();}catch(err){console.error(err);setMsg("#transferMessage",err.code==="permission-denied"?"Siirto estettiin tietoturvasäännöissä. Tarkista Firestore Rules -julkaisu.":err.message||"Siirto epäonnistui.");}});
 $("#goalForm")?.addEventListener("submit",async e=>{e.preventDefault();try{const name=$("#goalName").value.trim(),target=cents($("#goalTarget").value),saved=cents($("#goalSaved").value||0);if(target<=0||saved<0||saved>target)throw new Error("Tarkista tavoitesumma ja alkutilanne.");await addDoc(collection(db,`users/${currentUser.uid}/goals`),{name,targetCents:target,savedCents:saved,createdAt:serverTimestamp()});e.target.reset();setMsg("#goalMessage","Tavoite luotu.",true);loadGoals();}catch(err){setMsg("#goalMessage",err.message);}});
@@ -96,4 +136,4 @@ function loanCalc(){if(!$("#loanAmount")||!$("#loanRate")||!$("#loanYears")||!$(
 ["#loanAmount","#loanRate","#loanYears"].forEach(s=>$(s)?.addEventListener("input",loanCalc));loanCalc();
 $("#loanForm")?.addEventListener("submit",async e=>{e.preventDefault();try{const amount=Number($("#loanAmount").value),rate=Number($("#loanRate").value),years=Number($("#loanYears").value),monthly=Number($("#loanMonthly").textContent.replace(/[^0-9,]/g,"").replace(",", "."));await addDoc(collection(db,`users/${currentUser.uid}/loans`),{amountCents:cents(amount),rate,years,monthlyCents:cents(monthly),status:"Harjoitushakemus",createdAt:serverTimestamp()});setMsg("#loanMessage","Harjoitushakemus tallennettu.",true);loadLoans();}catch(err){setMsg("#loanMessage",err.message);}});
 $("#investForm")?.addEventListener("submit",async e=>{e.preventDefault();try{const symbol=$("#instrument").value,side=$("#investSide").value,units=Number($("#investUnits").value),inst=instruments[symbol];if(!Number.isFinite(units)||units<=0)throw new Error("Tarkista osuuksien määrä.");await addDoc(collection(db,`users/${currentUser.uid}/orders`),{symbol,side,units,instrumentName:inst.name,referencePrice:inst.price,currency:inst.currency,status:"Simuloitu",createdAt:serverTimestamp()});setMsg("#investMessage","Simuloitu toimeksianto tallennettu. Käyttötilin saldoa ei muutettu.",true);loadInvest();}catch(err){setMsg("#investMessage",err.message);}});
-try{if(!cfg?.firebase?.apiKey||cfg.firebase.apiKey.startsWith("PASTE_"))throw new Error("Config puuttuu");const firebaseApp=initializeApp(cfg.firebase);auth=getAuth(firebaseApp);db=getFirestore(firebaseApp);setToday();const path=location.pathname;const pageKey=path.split("/").filter(Boolean).pop()?.replace(/\.html\/?$/i,"").toLowerCase()||"index";const isLoginPage=pageKey==="login";const isHomePage=pageKey==="index";const view=pageKey==="index"?"overview":pageKey;const knownViews=["overview","transfers","history","savings","invoices","cards","loans","invest","admin"];let routeChangeStarted=false;const redirectOnce=target=>{if(routeChangeStarted||location.pathname===target)return;routeChangeStarted=true;location.replace(target);};onAuthStateChanged(auth,async user=>{currentUser=user;if(!user){if(!isLoginPage)redirectOnce("/login.html");return;}if(isLoginPage||!knownViews.includes(view)){redirectOnce("/index.html");return;}try{await loadProfile();await loadView(view);}catch(e){console.error("HenryBankki page load failed:",e);const msg=$("#pageName");if(msg)msg.textContent="Tietojen lataus epäonnistui";const host=document.querySelector("#view-"+view)||document.querySelector("#appView");if(host){host.hidden=false;let box=document.getElementById("pageLoadError");if(!box){box=document.createElement("div");box.id="pageLoadError";box.className="message";host.prepend(box);}box.textContent="Sivun tietojen lataus epäonnistui: "+(e?.message||"Tuntematon virhe");}}});}catch(e){setMsg("#authMessage","Firebase-asetukset puuttuvat: täytä public/config.js.");}
+try{if(!cfg?.firebase?.apiKey||cfg.firebase.apiKey.startsWith("PASTE_"))throw new Error("Config puuttuu");const firebaseApp=initializeApp(cfg.firebase);auth=getAuth(firebaseApp);db=getFirestore(firebaseApp);setToday();const path=location.pathname;const pageKey=path.split("/").filter(Boolean).pop()?.replace(/\.html\/?$/i,"").toLowerCase()||"index";const isLoginPage=pageKey==="login";const isHomePage=pageKey==="index";const view=pageKey==="index"?"overview":pageKey;const knownViews=["overview","transfers","history","savings","invoices","cards","loans","invest","admin"];let routeChangeStarted=false;const redirectOnce=target=>{if(routeChangeStarted||location.pathname===target)return;routeChangeStarted=true;location.replace(target);};onAuthStateChanged(auth,async user=>{if(registrationInProgress)return;currentUser=user;if(!user){if(!isLoginPage)redirectOnce("/login.html");return;}if(isLoginPage||!knownViews.includes(view)){redirectOnce("/index.html");return;}try{await loadProfile();await loadView(view);}catch(e){console.error("HenryBankki page load failed:",e);const msg=$("#pageName");if(msg)msg.textContent="Tietojen lataus epäonnistui";const host=document.querySelector("#view-"+view)||document.querySelector("#appView");if(host){host.hidden=false;let box=document.getElementById("pageLoadError");if(!box){box=document.createElement("div");box.id="pageLoadError";box.className="message";host.prepend(box);}box.textContent="Sivun tietojen lataus epäonnistui: "+(e?.message||"Tuntematon virhe");}}});}catch(e){setMsg("#authMessage","Firebase-asetukset puuttuvat: täytä public/config.js.");}
