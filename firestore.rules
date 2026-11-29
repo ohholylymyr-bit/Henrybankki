@@ -31,7 +31,7 @@ service cloud.firestore {
    allow get: if signed(uid) || admin(); allow list: if admin();
    allow create: if signed(uid) && request.resource.data.keys().hasOnly(['uid','accountName','currency','balanceCents','createdAt']) &&
     request.resource.data.uid == uid && request.resource.data.accountName == 'Käyttötili' &&
-    request.resource.data.currency == 'EUR' && request.resource.data.balanceCents == 100000 &&
+    request.resource.data.currency == 'EUR' && request.resource.data.balanceCents == 0 &&
     getAfter(/databases/$(database)/documents/users/$(uid)).data.uid == uid;
    allow update: if admin() || ((signed(uid) || transferInitiator(uid,request.resource.data.lastTransferId)) &&
     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balanceCents','lastTransferId']) &&
