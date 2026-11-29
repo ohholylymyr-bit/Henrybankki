@@ -30,6 +30,27 @@ async function loadTransfers(){
  const [sent,received]=await Promise.all([getDocs(query(collection(db,"transfers"),where("fromUid","==",currentUser.uid),limit(50))),getDocs(query(collection(db,"transfers"),where("toUid","==",currentUser.uid),limit(50)))]);
  return [...sent.docs,...received.docs].map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
 }
+async function loadProfile(){
+ if(!currentUser)throw new Error("Kirjautuminen ei ole valmis. Yritä uudelleen.");
+ const [userSnap,accountSnap]=await Promise.all([
+  getDoc(doc(db,"users",currentUser.uid)),
+  getDoc(doc(db,"accounts",currentUser.uid))
+ ]);
+ if(!userSnap.exists())throw new Error("Käyttäjäprofiilia ei löydy. Kirjaudu ulos ja luo tarvittaessa uusi leikkitili.");
+ if(!accountSnap.exists())throw new Error("Käyttötiliä ei löydy. Ota yhteys ylläpitäjään.");
+ profile={uid:currentUser.uid,...userSnap.data()};
+ account={uid:currentUser.uid,...accountSnap.data()};
+ const name=profile.username||currentUser.email?.split("@")[0]||"Asiakas";
+ const headerName=$("#headerName"),avatar=$("#avatar");
+ if(headerName)headerName.textContent=name;
+ if(avatar)avatar.textContent=name.slice(0,1).toUpperCase();
+ document.querySelectorAll(".admin-nav").forEach(el=>{el.hidden=profile.role!=="admin";});
+ const balance=$("#balanceAmount");
+ if(balance)balance.textContent=money(account.balanceCents);
+ const accountName=$("#accountName");
+ if(accountName)accountName.textContent=account.accountName||"Käyttötili";
+ return profile;
+}
 function transferRow(t){const outgoing=t.fromUid===currentUser.uid;return `<div class="list-row"><span class="tx-icon">${outgoing?"↗":"↙"}</span><div class="tx-main"><strong>${outgoing?"Siirto käyttäjälle ":"Siirto käyttäjältä "}${esc(outgoing?t.toUsername:t.fromUsername)}</strong><small>${fmtDate(t.createdAt)} · ${esc(t.note||"Tilisiirto")}</small></div><strong class="${outgoing?"negative":"positive"}">${outgoing?"−":"+"}${money(t.amountCents)}</strong></div>`;}
 async function loadOverview(){await loadProfile();const ts=await loadTransfers();historyCache=ts;updateTransferStats(ts);$("#recentList").innerHTML=ts.length?ts.slice(0,5).map(transferRow).join():"<div class=\"empty\">Ei vielä tapahtumia. Tee ensimmäinen siirto kokeillaksesi palvelua.</div>";const n=$("#accountNumber");if(n)n.textContent="HB · "+currentUser.uid.slice(0,8).toUpperCase();const na=$("#accountNumberAside");if(na)na.textContent=n?.textContent||"HB · ••••••••";}
 async function loadHistory(){historyCache=await loadTransfers();renderHistory();}
