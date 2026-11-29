@@ -32,12 +32,21 @@ async function loadTransfers(){
 }
 async function loadProfile(){
  if(!currentUser)throw new Error("Kirjautuminen ei ole valmis. Yritä uudelleen.");
- const [userSnap,accountSnap]=await Promise.all([
-  getDoc(doc(db,"users",currentUser.uid)),
-  getDoc(doc(db,"accounts",currentUser.uid))
- ]);
- if(!userSnap.exists())throw new Error("Käyttäjäprofiilia ei löydy. Kirjaudu ulos ja luo tarvittaessa uusi leikkitili.");
- if(!accountSnap.exists())throw new Error("Käyttötiliä ei löydy. Ota yhteys ylläpitäjään.");
+ let userSnap,accountSnap,lastError;
+ // Firebase Auth may notify the page before the registration batch has finished.
+ for(let attempt=0;attempt<12;attempt++){
+  try{
+   [userSnap,accountSnap]=await Promise.all([
+    getDoc(doc(db,"users",currentUser.uid)),
+    getDoc(doc(db,"accounts",currentUser.uid))
+   ]);
+   if(userSnap.exists()&&accountSnap.exists())break;
+  }catch(err){lastError=err;throw err;}
+  if(attempt<11)await new Promise(resolve=>setTimeout(resolve,250));
+ }
+ if(!userSnap?.exists()||!accountSnap?.exists()){
+  throw new Error(lastError?.message||"Käyttäjätilin tiedot eivät valmistuneet. Päivitä sivu hetken kuluttua. Jos ongelma jatkuu, tarkista Firestore Rules.");
+ }
  profile={uid:currentUser.uid,...userSnap.data()};
  account={uid:currentUser.uid,...accountSnap.data()};
  const name=profile.username||currentUser.email?.split("@")[0]||"Asiakas";
@@ -87,4 +96,4 @@ function loanCalc(){if(!$("#loanAmount")||!$("#loanRate")||!$("#loanYears")||!$(
 ["#loanAmount","#loanRate","#loanYears"].forEach(s=>$(s)?.addEventListener("input",loanCalc));loanCalc();
 $("#loanForm")?.addEventListener("submit",async e=>{e.preventDefault();try{const amount=Number($("#loanAmount").value),rate=Number($("#loanRate").value),years=Number($("#loanYears").value),monthly=Number($("#loanMonthly").textContent.replace(/[^0-9,]/g,"").replace(",", "."));await addDoc(collection(db,`users/${currentUser.uid}/loans`),{amountCents:cents(amount),rate,years,monthlyCents:cents(monthly),status:"Harjoitushakemus",createdAt:serverTimestamp()});setMsg("#loanMessage","Harjoitushakemus tallennettu.",true);loadLoans();}catch(err){setMsg("#loanMessage",err.message);}});
 $("#investForm")?.addEventListener("submit",async e=>{e.preventDefault();try{const symbol=$("#instrument").value,side=$("#investSide").value,units=Number($("#investUnits").value),inst=instruments[symbol];if(!Number.isFinite(units)||units<=0)throw new Error("Tarkista osuuksien määrä.");await addDoc(collection(db,`users/${currentUser.uid}/orders`),{symbol,side,units,instrumentName:inst.name,referencePrice:inst.price,currency:inst.currency,status:"Simuloitu",createdAt:serverTimestamp()});setMsg("#investMessage","Simuloitu toimeksianto tallennettu. Käyttötilin saldoa ei muutettu.",true);loadInvest();}catch(err){setMsg("#investMessage",err.message);}});
-try{if(!cfg?.firebase?.apiKey||cfg.firebase.apiKey.startsWith("PASTE_"))throw new Error("Config puuttuu");const firebaseApp=initializeApp(cfg.firebase);auth=getAuth(firebaseApp);db=getFirestore(firebaseApp);setToday();const path=location.pathname;const pageKey=path.split("/").filter(Boolean).pop()?.replace(/\.html\/?$/i,"").toLowerCase()||"index";const isLoginPage=pageKey==="login";const isHomePage=pageKey==="index";const view=pageKey==="index"?"overview":pageKey;const knownViews=["overview","transfers","history","savings","invoices","cards","loans","invest","admin"];let routeChangeStarted=false;const redirectOnce=target=>{if(routeChangeStarted||location.pathname===target)return;routeChangeStarted=true;location.replace(target);};onAuthStateChanged(auth,async user=>{currentUser=user;if(!user){if(!isLoginPage)redirectOnce("/login.html");return;}if(isLoginPage||!knownViews.includes(view)){redirectOnce("/index.html");return;}try{await loadProfile();await loadView(view);}catch(e){console.error(e);const msg=$("#pageName");if(msg)msg.textContent="Tietojen lataus epäonnistui";}});}catch(e){setMsg("#authMessage","Firebase-asetukset puuttuvat: täytä public/config.js.");}
+try{if(!cfg?.firebase?.apiKey||cfg.firebase.apiKey.startsWith("PASTE_"))throw new Error("Config puuttuu");const firebaseApp=initializeApp(cfg.firebase);auth=getAuth(firebaseApp);db=getFirestore(firebaseApp);setToday();const path=location.pathname;const pageKey=path.split("/").filter(Boolean).pop()?.replace(/\.html\/?$/i,"").toLowerCase()||"index";const isLoginPage=pageKey==="login";const isHomePage=pageKey==="index";const view=pageKey==="index"?"overview":pageKey;const knownViews=["overview","transfers","history","savings","invoices","cards","loans","invest","admin"];let routeChangeStarted=false;const redirectOnce=target=>{if(routeChangeStarted||location.pathname===target)return;routeChangeStarted=true;location.replace(target);};onAuthStateChanged(auth,async user=>{currentUser=user;if(!user){if(!isLoginPage)redirectOnce("/login.html");return;}if(isLoginPage||!knownViews.includes(view)){redirectOnce("/index.html");return;}try{await loadProfile();await loadView(view);}catch(e){console.error("HenryBankki page load failed:",e);const msg=$("#pageName");if(msg)msg.textContent="Tietojen lataus epäonnistui";const host=document.querySelector("#view-"+view)||document.querySelector("#appView");if(host){host.hidden=false;let box=document.getElementById("pageLoadError");if(!box){box=document.createElement("div");box.id="pageLoadError";box.className="message";host.prepend(box);}box.textContent="Sivun tietojen lataus epäonnistui: "+(e?.message||"Tuntematon virhe");}}});}catch(e){setMsg("#authMessage","Firebase-asetukset puuttuvat: täytä public/config.js.");}
