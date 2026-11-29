@@ -38,3 +38,18 @@
 
 ## Testaus ennen käyttöä
 Tee kaksi testikäyttäjää, siirrä pieni kuvitteellinen summa niiden välillä ja varmista, että molemmat saldot muuttuvat oikein. Testaa myös, ettei käyttäjä pysty muokkaamaan tilinsä saldoa suoraan Firestore-konsolin ulkopuolelta.
+
+## Erilliset sivut
+Cloudflare Pages julkaisee jokaisen näkymän omana HTML-tiedostonaan:
+- `index.html` – kirjautunut etusivu / yleiskatsaus
+- `login.html` – kirjautuminen ja käyttäjätilin luonti
+- `transfers.html` – tilisiirrot
+- `history.html` – tapahtumat ja CSV-vienti
+- `savings.html` – säästötavoitteet
+- `invoices.html` – laskut
+- `cards.html` – simuloidut kortit
+- `loans.html` – lainalaskuri
+- `invest.html` – sijoitussimulaatio
+- `admin.html` – ylläpito
+
+Kaikki sivut käyttävät yhteistä `app.js`- ja `styles.css`-tiedostoa. Kirjautumisen tilaa kuunnellaan Firebase Authin avulla: kirjautunut käyttäjä ohjataan pois kirjautumissivulta, ja kirjautumaton käyttäjä ohjataan kirjautumissivulle. HTML:n `hidden`-attribuutti pakotetaan CSS:ssä piilottamaan elementti.
