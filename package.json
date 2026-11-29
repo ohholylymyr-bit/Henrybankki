@@ -1,0 +1,8 @@
+{
+  "name": "henrybankki",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check public/app.js && node --check functions/api/me.js && node --check functions/api/health.js"
+  }
+}
